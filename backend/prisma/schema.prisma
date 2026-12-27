@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMINISTRATOR
+  OUTLET_MANAGER
+  WAITER
+  CASHIER
+  KITCHEN
+  BANQUET_DESK
+  VIEWER
+}
+
+enum PortionType {
+  FULL
+  HALF
+  HANDI_2KG
+  HANDI_5KG
+}
+
+enum OrderStatus {
+  PLACED
+  PREPARING
+  READY
+  COMPLETED
+  VOIDED
+}
+
+model Company {
+  id        String    @id @default(uuid())
+  name      String
+  isActive  Boolean   @default(true)
+  outlets   Outlet[]
+  users     User[]
+  createdAt DateTime  @default(now())
+}
+
+model Outlet {
+  id        String           @id @default(uuid())
+  companyId String
+  company   Company          @relation(fields: [companyId], references: [id])
+  name      String
+  isActive  Boolean          @default(true)
+  users     User[]
+  menuItems MenuItem[]
+  batches   DumBatch[]
+  orders    Order[]
+  banquets  BanquetBooking[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([id, companyId])
+  @@index([companyId])
+}
+
+model User {
+  id           String   @id @default(uuid())
+  companyId    String
+  outletId     String
+  company      Company  @relation(fields: [companyId], references: [id])
+  outlet       Outlet   @relation(fields: [outletId, companyId], references: [id, companyId])
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  orders       Order[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([companyId, outletId])
+}
+
+model MenuItem {
+  id          String      @id @default(uuid())
+  outletId    String
+  outlet      Outlet      @relation(fields: [outletId], references: [id])
+  dishCode    String
+  dishName    String
+  portion     PortionType
+  price       Decimal     @db.Decimal(10, 2)
+  isAvailable Boolean     @default(true)
+  orderItems  OrderItem[]
+
+  @@unique([outletId, dishCode, portion])
+}
+
+model DumBatch {
+  id              String      @id @default(uuid())
+  outletId        String
+  outlet          Outlet      @relation(fields: [outletId], references: [id])
+  dishName        String
+  batchDate       DateTime
+  startTime       DateTime
+  totalPlates     Decimal     @db.Decimal(10, 2)
+  remainingPlates Decimal     @db.Decimal(10, 2)
+  isClosed        Boolean     @default(false)
+  orderItems      OrderItem[]
+  createdAt       DateTime    @default(now())
+
+  @@index([outletId, batchDate])
+}
+
+model Order {
+  id        String      @id @default(uuid())
+  outletId  String
+  outlet    Outlet      @relation(fields: [outletId], references: [id])
+  staffId   String
+  staff     User        @relation(fields: [staffId], references: [id])
+  channel   String
+  tableRef  String?
+  status    OrderStatus @default(PLACED)
+  total     Decimal     @db.Decimal(10, 2)
+  items     OrderItem[]
+  createdAt DateTime    @default(now())
+
+  @@index([outletId, createdAt])
+}
+
+model OrderItem {
+  id          String      @id @default(uuid())
+  orderId     String
+  order       Order       @relation(fields: [orderId], references: [id])
+  menuItemId  String
+  menuItem    MenuItem    @relation(fields: [menuItemId], references: [id])
+  batchId     String?
+  batch       DumBatch?   @relation(fields: [batchId], references: [id])
+  portion     PortionType
+  quantity    Int
+  priceAtSale Decimal     @db.Decimal(10, 2)
+}
+
+model BanquetBooking {
+  id              String   @id @default(uuid())
+  outletId        String
+  outlet          Outlet   @relation(fields: [outletId], references: [id])
+  eventDate       DateTime
+  slot            String
+  venueName       String
+  packageTier     String
+  customerName    String
+  guestCount      Int
+  perPlatePackage Decimal  @db.Decimal(10, 2)
+  advancePaid     Decimal  @db.Decimal(10, 2)
+  status          String   @default("CONFIRMED")
+  createdAt       DateTime @default(now())
+}
